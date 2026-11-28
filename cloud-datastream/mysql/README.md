@@ -53,8 +53,8 @@ roles/datastream.admin
 
 - Datastream connection profiles are defined by YAML files in
   `cloud-datastream/mysql/connections/`. Each file creates one MySQL profile.
-  The filename without `.yaml` is the key used for Terraform references (for
-  example, `sakila.yaml` is keyed as `sakila`).
+  Stream YAML `source.connection` values reference a profile's
+  `connection_profile_id`.
 
   - Apply `cloud-sql/mysql/sakila` first to create the
     `sakila-mysql-db-credentials` secret in project `data-geeking-gcp`.

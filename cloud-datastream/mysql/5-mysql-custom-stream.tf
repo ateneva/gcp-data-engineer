@@ -15,7 +15,9 @@ resource "google_datastream_stream" "mysql_to_bq" {
   desired_state = each.value.desired_state
 
   source_config {
-    source_connection_profile = google_datastream_connection_profile.mysql_cp[each.value.source.connection].id
+    source_connection_profile = google_datastream_connection_profile.mysql_cp[
+      local.mysql_connection_key_by_id[each.value.source.connection]
+    ].id
 
     mysql_source_config {
       include_objects {
