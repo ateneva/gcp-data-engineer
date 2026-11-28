@@ -16,7 +16,7 @@ resource "google_datastream_connection_profile" "mysql_cp" {
   mysql_profile {
     hostname = each.value.hostname
     port     = each.value.port
-    username = each.value.username
+    username = var.mysql_connection_credentials[each.key].username
     password = var.mysql_connection_credentials[each.key].password
   }
 }
