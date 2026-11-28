@@ -66,4 +66,3 @@ resource "google_datastream_stream" "mysql_to_bq" {
     content {}
   }
 }
-
