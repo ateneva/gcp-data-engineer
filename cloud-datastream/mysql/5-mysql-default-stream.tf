@@ -10,7 +10,7 @@ resource "google_datastream_stream" "sakila_to_bq" {
 
   source_config {
     source_connection_profile = google_datastream_connection_profile.mysql_cp[
-      local.mysql_connection_key_by_id["sakila-mysql"]
+      local.mysql_connection_key_by_id["sakila-critical-mysql"]
     ].id
 
     mysql_source_config {
