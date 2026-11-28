@@ -53,27 +53,19 @@ roles/datastream.admin
 
 - Datastream connection profiles are defined by YAML files in
   `cloud-datastream/mysql/connections/`. Each file creates one MySQL profile.
-  The filename without `.yaml` is the key used for credentials and Terraform
-  references (for example, `sakila.yaml` is keyed as `sakila`).
+  The filename without `.yaml` is the key used for Terraform references (for
+  example, `sakila.yaml` is keyed as `sakila`).
 
-  - Replace the sample hostname and copy `sakila.yaml` to add another
-    connection, then set its profile ID, display name, location, hostname, and
-    port.
-  - Supply credentials through the sensitive `mysql_connection_credentials`
-    Terraform variable, keyed by each YAML filename. Supply it through an
-    untracked tfvars file or a secrets pipeline; do not put passwords in YAML.
+  - Apply `cloud-sql/mysql/sakila` first to create the
+    `sakila-mysql-db-credentials` secret in project `data-geeking-gcp`.
+  - Each profile YAML names its Secret Manager secret with
+    `credentials_secret_id`. Terraform reads the latest version for host, port,
+    username, and password; do not put credentials in YAML or tfvars files.
+  - The identity running Terraform here needs
+    `roles/secretmanager.secretAccessor` on each referenced secret.
   - Set `source.connection` in `mysql-stream-config.yaml` for the default
     stream. Each custom stream selects its connection through `source.connection`
     in its stream YAML file.
-
-```hcl
-mysql_connection_credentials = {
-  sakila = {
-    username = "datastream"
-    password = "<set-through-a-secret-safe-variable-source>"
-  }
-}
-```
 
 - Custom stream definitions are loaded from
   `cloud-datastream/mysql/streams/*.yaml`. Copy `streams/sakila.yaml` to define
