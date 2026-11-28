@@ -5,6 +5,8 @@
 .terraform.lock.hcl
 tfplan
 *.backup
+*.tfvars
+*.tfvars.json
 gcp-de
 db_credentials.txt
 *credentials.txt
