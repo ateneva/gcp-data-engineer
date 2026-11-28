@@ -51,20 +51,26 @@ roles/bigquery.dataEditor
 roles/datastream.admin
 ```
 
-- datastream connection profile and MySQL database connection
+- Datastream connection profiles are defined by YAML files in
+  `cloud-datastream/mysql/connections/`. Each file creates one MySQL profile.
+  Stream YAML `source.connection` values reference a profile's
+  `connection_profile_id`.
 
-  - Example of a MySQL connection profile can be found on `cloud-datastream/mysql/3-mysql-stream-connection.tf`
+  - Apply `cloud-sql/mysql/sakila` first to create the
+    `sakila-mysql-db-credentials` secret in project `data-geeking-gcp`.
+  - Each profile YAML names its Secret Manager secret with
+    `credentials_secret_id`. Terraform reads the latest version for host, port,
+    username, and password; do not put credentials in YAML or tfvars files.
+  - The identity running Terraform here needs
+    `roles/secretmanager.secretAccessor` on each referenced secret.
+  - Set `source.connection` in `mysql-stream-config.yaml` for the default
+    stream. Each custom stream selects its connection through `source.connection`
+    in its stream YAML file.
 
-> Note the `MySQL` specifics in the `mysql_profile` configuration below
-
-```tf
-  mysql_profile {
-    hostname = var.mysql_hostname
-    port     = 3306
-    username = var.mysql_username
-    password = var.mysql_password
-  }
-```
+- Custom stream definitions are loaded from
+  `cloud-datastream/mysql/streams/*.yaml`. Copy `streams/sakila.yaml` to define
+  another stream; each file creates one stream and uses its filename (without
+  `.yaml`) as the Terraform instance key.
 
 ---
 

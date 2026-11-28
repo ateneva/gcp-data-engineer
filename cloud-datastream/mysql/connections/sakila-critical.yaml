@@ -1,0 +1,4 @@
+connection_profile_id: "sakila-critical-mysql"
+display_name: "sakila-critical-mysql"
+location: "europe-west1"
+credentials_secret_id: "sakila-mysql-db-credentials"
