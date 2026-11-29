@@ -30,12 +30,24 @@ locals {
 }
 
 provider "postgresql" {
-  host     = local.postgresql_setup_credentials.host
-  port     = 5432
-  database = local.postgresql_setup_credentials.database
-  username = local.postgresql_setup_credentials.username
-  password = local.postgresql_setup_credentials.password
-  sslmode  = "require"
+  host      = local.postgresql_setup_credentials.host
+  port      = 5432
+  database  = local.postgresql_setup_credentials.database
+  username  = local.postgresql_setup_credentials.username
+  password  = local.postgresql_setup_credentials.password
+  sslmode   = "require"
+  superuser = false
+}
+
+provider "postgresql" {
+  alias     = "datastream"
+  host      = local.postgresql_setup_credentials.host
+  port      = 5432
+  database  = local.postgresql_setup_credentials.database
+  username  = local.postgresql_setup_credentials.datastream_username
+  password  = local.postgresql_setup_credentials.datastream_password
+  sslmode   = "require"
+  superuser = false
 }
 
 // Import the Datastream role created in the PostgreSQL source database.
@@ -83,11 +95,21 @@ resource "postgresql_publication" "dvdrental" {
   name       = each.value.source.publication
   database   = local.postgresql_setup_credentials.database
   all_tables = true
+
+  depends_on = [
+    postgresql_role.datastream_user,
+    postgresql_grant.datastream_schema_usage,
+    postgresql_grant.datastream_table_select,
+  ]
 }
 
 resource "postgresql_replication_slot" "dvdrental" {
+  provider = postgresql.datastream
+
   for_each = local.postgresql_setup_stream_configs
   name     = each.value.source.replication_slot
   database = local.postgresql_setup_credentials.database
   plugin   = "pgoutput"
+
+  depends_on = [postgresql_role.datastream_user]
 }
