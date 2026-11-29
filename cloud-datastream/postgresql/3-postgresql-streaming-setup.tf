@@ -8,7 +8,7 @@ terraform {
 }
 
 locals {
-  postgresql_stream_configs = {
+  postgresql_setup_stream_configs = {
     for file in fileset(path.module, "streams/*.yaml") :
     trimsuffix(basename(file), ".yaml") => yamldecode(file("${path.module}/${file}"))
   }
@@ -18,43 +18,43 @@ locals {
   )
 }
 
-data "google_secret_manager_secret_version" "postgresql_credentials" {
+data "google_secret_manager_secret_version" "postgresql_setup_credentials" {
   secret  = "projects/data-geeking-gcp/secrets/${local.postgresql_connection_config.credentials_secret_id}"
   version = "latest"
 }
 
 locals {
-  postgresql_credentials = jsondecode(
-    data.google_secret_manager_secret_version.postgresql_credentials.secret_data
+  postgresql_setup_credentials = jsondecode(
+    data.google_secret_manager_secret_version.postgresql_setup_credentials.secret_data
   )
 }
 
 provider "postgresql" {
-  host     = local.postgresql_credentials.host
+  host     = local.postgresql_setup_credentials.host
   port     = 5432
-  database = local.postgresql_credentials.database
-  username = local.postgresql_credentials.username
-  password = local.postgresql_credentials.password
+  database = local.postgresql_setup_credentials.database
+  username = local.postgresql_setup_credentials.username
+  password = local.postgresql_setup_credentials.password
   sslmode  = "require"
 }
 
 // Import the Datastream role created in the PostgreSQL source database.
 import {
   to = postgresql_role.datastream_user
-  id = local.postgresql_credentials.datastream_username
+  id = local.postgresql_setup_credentials.datastream_username
 }
 
 resource "postgresql_role" "datastream_user" {
-  name           = local.postgresql_credentials.datastream_username
+  name           = local.postgresql_setup_credentials.datastream_username
   login          = true
-  password       = local.postgresql_credentials.datastream_password
+  password       = local.postgresql_setup_credentials.datastream_password
   replication    = true
   roles          = ["cloudsqlsuperuser"]
   skip_drop_role = true
 }
 
 resource "postgresql_grant" "datastream_schema_usage" {
-  database    = local.postgresql_credentials.database
+  database    = local.postgresql_setup_credentials.database
   role        = postgresql_role.datastream_user.name
   schema      = "public"
   object_type = "schema"
@@ -62,7 +62,7 @@ resource "postgresql_grant" "datastream_schema_usage" {
 }
 
 resource "postgresql_grant" "datastream_table_select" {
-  database    = local.postgresql_credentials.database
+  database    = local.postgresql_setup_credentials.database
   role        = postgresql_role.datastream_user.name
   schema      = "public"
   object_type = "table"
@@ -70,8 +70,8 @@ resource "postgresql_grant" "datastream_table_select" {
 }
 
 resource "postgresql_default_privileges" "datastream_future_table_select" {
-  database    = local.postgresql_credentials.database
-  owner       = local.postgresql_credentials.username
+  database    = local.postgresql_setup_credentials.database
+  owner       = local.postgresql_setup_credentials.username
   role        = postgresql_role.datastream_user.name
   schema      = "public"
   object_type = "table"
@@ -79,15 +79,15 @@ resource "postgresql_default_privileges" "datastream_future_table_select" {
 }
 
 resource "postgresql_publication" "dvdrental" {
-  for_each   = local.postgresql_stream_configs
+  for_each   = local.postgresql_setup_stream_configs
   name       = each.value.source.publication
-  database   = local.postgresql_credentials.database
+  database   = local.postgresql_setup_credentials.database
   all_tables = true
 }
 
 resource "postgresql_replication_slot" "dvdrental" {
-  for_each = local.postgresql_stream_configs
+  for_each = local.postgresql_setup_stream_configs
   name     = each.value.source.replication_slot
-  database = local.postgresql_credentials.database
+  database = local.postgresql_setup_credentials.database
   plugin   = "pgoutput"
 }
