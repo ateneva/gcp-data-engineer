@@ -11,7 +11,7 @@ resource "google_datastream_stream" "dvdrental_to_bq" {
 
   source_config {
     source_connection_profile = google_datastream_connection_profile.postgres_cp[
-      local.postgresql_connection_key_by_id["dvdrental-postgres"]
+      local.postgresql_connection_key_by_id["dvdrental-critical-postgres"]
     ].id
 
     postgresql_source_config {
