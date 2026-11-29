@@ -1,0 +1,5 @@
+source:
+  connection: "dvdrental-critical-postgres"
+  replication_slot: "dvdrental_slot"
+  publication: "dvdrental_publication"
+  schema: "public"

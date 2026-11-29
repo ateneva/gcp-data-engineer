@@ -1,0 +1,20 @@
+stream_id: "dvdrental-to-bq-append-stream"
+display_name: "dvdrental-to-bq-append-stream"
+location: "europe-west1"
+desired_state: "RUNNING"
+
+source:
+  connection: "dvdrental-postgres"
+  replication_slot: "dvdrental_append_slot"
+  publication: "dvdrental_append_publication"
+  schema: "public"
+  tables:
+    - "customer"
+    - "payment"
+
+destination:
+  dataset_id: "projects/data-geeking-gcp/datasets/dvdrental_streaming"
+  write_mode: "append"
+
+backfill:
+  enabled: true

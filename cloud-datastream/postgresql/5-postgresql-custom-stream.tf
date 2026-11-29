@@ -1,31 +1,35 @@
 locals {
-  # Load and decode the YAML configuration file
-  postgresql_config = yamldecode(file("${path.module}/postgresql-stream-config.yaml"))
+  postgresql_stream_configs = {
+    for file in fileset(path.module, "streams/*.yaml") :
+    trimsuffix(basename(file), ".yaml") => yamldecode(file("${path.module}/${file}"))
+    if can(yamldecode(file("${path.module}/${file}")).stream_id)
+  }
 }
 
 resource "google_datastream_stream" "postgresql_to_bq" {
-  stream_id    = local.postgresql_config.stream_id
-  display_name = local.postgresql_config.display_name
-  location     = local.postgresql_config.location
+  for_each = local.postgresql_stream_configs
 
-  desired_state = local.postgresql_config.desired_state
+  stream_id    = each.value.stream_id
+  display_name = each.value.display_name
+  location     = each.value.location
+
+  desired_state = each.value.desired_state
 
   source_config {
-    source_connection_profile = google_datastream_connection_profile.postgres_cp.id
+    source_connection_profile = google_datastream_connection_profile.postgres_cp[
+      local.postgresql_connection_key_by_id[each.value.source.connection]
+    ].id
 
     postgresql_source_config {
-      # PostgreSQL-specific mandatory parameters for Datastream
-      replication_slot = local.postgresql_config.source.replication_slot
-      publication      = local.postgresql_config.source.publication
+      replication_slot = each.value.source.replication_slot
+      publication      = each.value.source.publication
 
       include_objects {
         postgresql_schemas {
-          # PostgreSQL organizes objects by schema rather than database
-          schema = lookup(local.postgresql_config.source, "schema", "public")
+          schema = lookup(each.value.source, "schema", "public")
 
-          # Dynamically loop through the tables listed in the YAML file
           dynamic "postgresql_tables" {
-            for_each = local.postgresql_config.source.tables
+            for_each = each.value.source.tables
             content {
               table = postgresql_tables.value
             }
@@ -40,30 +44,33 @@ resource "google_datastream_stream" "postgresql_to_bq" {
 
     bigquery_destination_config {
       single_target_dataset {
-        dataset_id = local.postgresql_config.destination.dataset_id
+        dataset_id = each.value.destination.dataset_id
       }
 
-      # Dynamically render 'append_only' or 'merge' based on YAML configuration
       dynamic "append_only" {
-        for_each = local.postgresql_config.destination.write_mode == "append" ? [1] : []
+        for_each = each.value.destination.write_mode == "append" ? [1] : []
         content {}
       }
 
       dynamic "merge" {
-        for_each = local.postgresql_config.destination.write_mode == "merge" ? [1] : []
+        for_each = each.value.destination.write_mode == "merge" ? [1] : []
         content {}
       }
     }
   }
 
-  # Conditionally include backfill_all based on YAML configuration
   dynamic "backfill_all" {
-    for_each = try(local.postgresql_config.backfill.enabled, false) ? [1] : []
+    for_each = try(each.value.backfill.enabled, false) ? [1] : []
     content {}
   }
 
   dynamic "backfill_none" {
-    for_each = try(local.postgresql_config.backfill.enabled, false) ? [] : [1]
+    for_each = try(each.value.backfill.enabled, false) ? [] : [1]
     content {}
   }
+
+  depends_on = [
+    postgresql_publication.dvdrental,
+    postgresql_replication_slot.dvdrental,
+  ]
 }

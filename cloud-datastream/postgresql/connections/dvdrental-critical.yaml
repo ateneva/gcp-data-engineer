@@ -1,0 +1,4 @@
+connection_profile_id: "dvdrental-critical-postgres"
+display_name: "dvdrental-critical-postgres"
+location: "europe-west1"
+credentials_secret_id: "postgres-dvdrental-db-credentials"
