@@ -11,6 +11,15 @@ variable "postgresql_admin_username" {
   description = "PostgreSQL administrator used to configure streaming prerequisites"
   type        = string
   default     = "postgres"
+locals {
+  postgresql_stream_configs = {
+    for file in fileset(path.module, "streams/*.yaml") :
+    trimsuffix(basename(file), ".yaml") => yamldecode(file("${path.module}/${file}"))
+  }
+
+  postgresql_connection_config = yamldecode(
+    file("${path.module}/connections/dvdrental.yaml")
+  )
 }
 
 variable "postgresql_admin_password" {
@@ -68,13 +77,15 @@ resource "postgresql_default_privileges" "datastream_future_table_select" {
 }
 
 resource "postgresql_publication" "dvdrental" {
-  name       = local.postgresql_config.source.publication
-  database   = var.postgresql_db
+  for_each   = local.postgresql_stream_configs
+  name       = each.value.source.publication
+  database   = local.postgresql_credentials.database
   all_tables = true
 }
 
 resource "postgresql_replication_slot" "dvdrental" {
-  name     = local.postgresql_config.source.replication_slot
-  database = var.postgresql_db
+  for_each = local.postgresql_stream_configs
+  name     = each.value.source.replication_slot
+  database = local.postgresql_credentials.database
   plugin   = "pgoutput"
 }
