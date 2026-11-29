@@ -7,10 +7,6 @@ terraform {
   }
 }
 
-variable "postgresql_admin_username" {
-  description = "PostgreSQL administrator used to configure streaming prerequisites"
-  type        = string
-  default     = "postgres"
 locals {
   postgresql_stream_configs = {
     for file in fileset(path.module, "streams/*.yaml") :
@@ -22,37 +18,43 @@ locals {
   )
 }
 
-variable "postgresql_admin_password" {
-  description = "Password for the PostgreSQL administrator"
-  type        = string
-  sensitive   = true
+data "google_secret_manager_secret_version" "postgresql_credentials" {
+  secret  = "projects/data-geeking-gcp/secrets/${local.postgresql_connection_config.credentials_secret_id}"
+  version = "latest"
+}
+
+locals {
+  postgresql_credentials = jsondecode(
+    data.google_secret_manager_secret_version.postgresql_credentials.secret_data
+  )
 }
 
 provider "postgresql" {
-  host     = var.postgresql_hostname
+  host     = local.postgresql_credentials.host
   port     = 5432
-  database = var.postgresql_db
-  username = var.postgresql_admin_username
-  password = var.postgresql_admin_password
+  database = local.postgresql_credentials.database
+  username = local.postgresql_credentials.username
+  password = local.postgresql_credentials.password
   sslmode  = "require"
 }
 
 // Import the Datastream role created in the PostgreSQL source database.
 import {
   to = postgresql_role.datastream_user
-  id = var.postgresql_username
+  id = local.postgresql_credentials.datastream_username
 }
 
 resource "postgresql_role" "datastream_user" {
-  name           = var.postgresql_username
+  name           = local.postgresql_credentials.datastream_username
   login          = true
+  password       = local.postgresql_credentials.datastream_password
   replication    = true
   roles          = ["cloudsqlsuperuser"]
   skip_drop_role = true
 }
 
 resource "postgresql_grant" "datastream_schema_usage" {
-  database    = var.postgresql_db
+  database    = local.postgresql_credentials.database
   role        = postgresql_role.datastream_user.name
   schema      = "public"
   object_type = "schema"
@@ -60,7 +62,7 @@ resource "postgresql_grant" "datastream_schema_usage" {
 }
 
 resource "postgresql_grant" "datastream_table_select" {
-  database    = var.postgresql_db
+  database    = local.postgresql_credentials.database
   role        = postgresql_role.datastream_user.name
   schema      = "public"
   object_type = "table"
@@ -68,8 +70,8 @@ resource "postgresql_grant" "datastream_table_select" {
 }
 
 resource "postgresql_default_privileges" "datastream_future_table_select" {
-  database    = var.postgresql_db
-  owner       = var.postgresql_admin_username
+  database    = local.postgresql_credentials.database
+  owner       = local.postgresql_credentials.username
   role        = postgresql_role.datastream_user.name
   schema      = "public"
   object_type = "table"
