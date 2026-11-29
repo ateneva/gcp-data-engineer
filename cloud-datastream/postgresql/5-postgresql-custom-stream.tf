@@ -2,6 +2,7 @@ locals {
   postgresql_stream_configs = {
     for file in fileset(path.module, "streams/*.yaml") :
     trimsuffix(basename(file), ".yaml") => yamldecode(file("${path.module}/${file}"))
+    if can(yamldecode(file("${path.module}/${file}")).stream_id)
   }
 }
 
@@ -67,4 +68,9 @@ resource "google_datastream_stream" "postgresql_to_bq" {
     for_each = try(each.value.backfill.enabled, false) ? [] : [1]
     content {}
   }
+
+  depends_on = [
+    postgresql_publication.dvdrental,
+    postgresql_replication_slot.dvdrental,
+  ]
 }

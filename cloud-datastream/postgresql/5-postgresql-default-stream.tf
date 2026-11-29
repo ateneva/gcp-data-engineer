@@ -35,4 +35,9 @@ resource "google_datastream_stream" "dvdrental_to_bq" {
     }
   }
   backfill_all {}
+
+  depends_on = [
+    postgresql_publication.dvdrental,
+    postgresql_replication_slot.dvdrental,
+  ]
 }
