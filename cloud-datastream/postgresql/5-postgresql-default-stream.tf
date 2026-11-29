@@ -10,7 +10,9 @@ resource "google_datastream_stream" "dvdrental_to_bq" {
   desired_state = "RUNNING"
 
   source_config {
-    source_connection_profile = google_datastream_connection_profile.postgres_cp.id
+    source_connection_profile = google_datastream_connection_profile.postgres_cp[
+      local.postgresql_connection_key_by_id["dvdrental-postgres"]
+    ].id
 
     postgresql_source_config {
       replication_slot = "dvdrental_slot"
@@ -28,7 +30,7 @@ resource "google_datastream_stream" "dvdrental_to_bq" {
 
     bigquery_destination_config {
       single_target_dataset {
-        dataset_id = "projects/data-geeking-gcp/datasets/dvdrental"
+        dataset_id = "projects/data-geeking-gcp/datasets/dvdrental_streaming"
       }
     }
   }
