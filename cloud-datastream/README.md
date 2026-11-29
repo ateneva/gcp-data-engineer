@@ -29,7 +29,7 @@ In such cases, the stream will log an error message similar to the following:
 Thus, the optimal setup for destination tables in BigQuery is to have primary keys defined for all tables being replicated and that all tables have the desired partitioning defined.
 
 ```sql
-CREATE OR REPLACE TABLE `data-geeking-gcp`.dvdrental_streaming.public_payment_partitioned ( 
+CREATE OR REPLACE TABLE `data-geeking-gcp`.dvdrental_streaming.public_payment_partitioned (
     payment_id              INT64 NOT NULL,
     customer_id             INT64,
     staff_id                INT64,
