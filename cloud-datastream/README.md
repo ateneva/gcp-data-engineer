@@ -57,7 +57,7 @@ CREATE OR REPLACE TABLE `data-geeking-gcp`.dvdrental_streaming.public_payment_pa
 The following GitHub Actions are in place in this repo to support stream maintenance and management:
 
 - [Start Datastream](https://github.com/ateneva/gcp-data-engineer/actions/workflows/start-datastream.yml)
-  
+
 > Code for this action is in the `/.github/workflows/start-datastream.yml` file
 
 - [Pause Datastream](https://github.com/ateneva/gcp-data-engineer/actions/workflows/pause-datastream.yml)
