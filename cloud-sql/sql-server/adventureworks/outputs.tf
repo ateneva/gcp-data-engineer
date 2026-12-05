@@ -17,6 +17,11 @@ output "sa_password" {
   sensitive = true
 }
 
+output "db_credentials_file" {
+  description = "Local path where database credentials are stored"
+  value       = local_file.db_credentials.filename
+}
+
 output "database_name" {
   value = "AdventureWorksDW2017"
 }

@@ -9,6 +9,14 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.5"
     }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.4"
+    }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.11"
+    }
   }
 }
 
@@ -72,4 +80,25 @@ resource "google_sql_database_instance" "sqlserver_instance" {
 resource "random_password" "sa_password" {
   length  = 16
   special = true
+}
+
+# Save database credentials locally after the database import completes.
+resource "local_file" "db_credentials" {
+  filename        = "${path.module}/adventureworks_credentials.txt"
+  file_permission = "0600"
+
+  content = <<EOF
+========================================
+Database Credentials & Connection Info
+========================================
+Instance: ${google_sql_database_instance.sqlserver_instance.name}
+Host:     ${google_sql_database_instance.sqlserver_instance.public_ip_address}
+Port:     1433
+Database: AdventureWorksDW2017
+Username: sqlserver
+Password: ${random_password.sa_password.result}
+========================================
+EOF
+
+  depends_on = [null_resource.db_bak_import]
 }

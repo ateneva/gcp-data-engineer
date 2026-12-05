@@ -23,7 +23,9 @@ This Terraform configuration creates a Google Cloud SQL instance for SQL Server 
     terraform apply
     ```
 
-3. The import process is handled via a `null_resource` using `local-exec`. Ensure you have `gcloud` authenticated and configured with the correct project.
+3. The import process is handled via a `null_resource` using `local-exec`. Terraform waits two minutes after granting the Cloud SQL service account access to the GCS bucket so the IAM change can propagate. Ensure you have `gcloud` authenticated and configured with the correct project.
+
+After the import completes, Terraform writes the connection details and generated password to `adventureworks_credentials.txt` in this directory. The file is created with owner-only permissions and is excluded from Git.
 
 ## Note on SQL Server Tiers
 
