@@ -25,6 +25,8 @@ This Terraform configuration creates a Google Cloud SQL instance for SQL Server 
 
 3. The import process is handled via a `null_resource` using `local-exec`. Ensure you have `gcloud` authenticated and configured with the correct project.
 
+After the import completes, Terraform writes the connection details and generated password to `adventureworks_credentials.txt` in this directory. The file is created with owner-only permissions and is excluded from Git.
+
 ## Note on SQL Server Tiers
 
 SQL Server requires more resources than MySQL or PostgreSQL. This configuration uses `db-custom-2-3840` (2 vCPUs, 3.75 GB RAM) as a minimum viable tier for development.
