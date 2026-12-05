@@ -11,7 +11,13 @@ resource "google_storage_bucket_iam_member" "sql_import_grant" {
   member = "serviceAccount:${google_sql_database_instance.sqlserver_instance.service_account_email_address}"
 }
 
-# 3. Execute the BAK import command
+resource "time_sleep" "sql_import_iam_propagation" {
+  create_duration = "120s"
+
+  depends_on = [google_storage_bucket_iam_member.sql_import_grant]
+}
+
+# 3. Execute the BAK import command after the bucket permission has propagated.
 # For SQL Server, we use 'import bak'
 resource "null_resource" "db_bak_import" {
   triggers = {
@@ -31,6 +37,6 @@ resource "null_resource" "db_bak_import" {
 
   depends_on = [
     google_sql_database_instance.sqlserver_instance,
-    google_storage_bucket_iam_member.sql_import_grant
+    time_sleep.sql_import_iam_propagation
   ]
 }
