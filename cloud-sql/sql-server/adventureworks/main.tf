@@ -70,8 +70,9 @@ resource "google_sql_database_instance" "sqlserver_instance" {
     }
 
     backup_configuration {
-      enabled    = true
-      start_time = "04:00"
+      enabled                        = true
+      point_in_time_recovery_enabled = true
+      start_time                     = "04:00"
     }
   }
 }

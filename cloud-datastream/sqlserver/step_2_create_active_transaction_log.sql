@@ -1,66 +1,132 @@
-CREATE PROCEDURE [dbo].[SetUpDatastreamJob] @transaction_logs_retention_time INT
+CREATE OR ALTER PROCEDURE dbo.SetUpDatastreamJob
+    @transaction_logs_retention_time INT
 AS
 BEGIN
+    SET NOCOUNT ON;
 
-DECLARE @database_name VARCHAR(MAX)
-  SET @database_name =  (SELECT DB_NAME());;
+    DECLARE @database_name SYSNAME = DB_NAME();
+    DECLARE @job_name SYSNAME = CONCAT(@database_name, N'_DatastreamLogTruncationSafeguard');
+    DECLARE @schedule_name SYSNAME = CONCAT(@database_name, N'_DatastreamRetentionSchedule');
+    DECLARE @delayed_schedule_name SYSNAME = CONCAT(@database_name, N'_DatastreamDelayedRetentionSchedule');
+    DECLARE @startup_schedule_name SYSNAME = CONCAT(@database_name, N'_DatastreamAgentStartup');
+    DECLARE @command NVARCHAR(MAX) = CONCAT(
+        N'USE ', QUOTENAME(@database_name),
+        N'; EXEC dbo.DatastreamLogTruncationSafeguard @transaction_logs_retention_time = ',
+        CONVERT(NVARCHAR(10), @transaction_logs_retention_time), N';'
+    );
+    DECLARE @active_start_time INT = CONVERT(INT, REPLACE(CONVERT(VARCHAR(8), GETDATE(), 108), ':', ''));
+    DECLARE @delayed_start_time INT = CONVERT(
+        INT,
+        REPLACE(CONVERT(VARCHAR(8), DATEADD(MINUTE, @transaction_logs_retention_time / 2, GETDATE()), 108), ':', '')
+    );
 
-  DECLARE @command_str VARCHAR(MAX);
-  SET @command_str = CONCAT('Use ', @database_name,'; exec dbo.DatastreamLogTruncationSafeguard @transaction_logs_retention_time = ' + CAST(@transaction_logs_retention_time AS VARCHAR(10)));
+    IF @transaction_logs_retention_time <= 0
+        THROW 50000, 'Retention time must be greater than zero minutes.', 1;
 
-  DECLARE @job_name VARCHAR(MAX);
-SET @job_name =
-  CONCAT(@database_name, '_', 'DatastreamLogTruncationSafeguardJob1')
-    DECLARE @current_time INT
-  = CAST(FORMAT(GETDATE(), 'HHmmss') AS INT);
+    IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = @job_name)
+    BEGIN
+        EXEC msdb.dbo.sp_add_job
+            @job_name = @job_name,
+            @enabled = 1,
+            @description = N'Keeps SQL Server transaction logs available for Datastream.';
+    END;
 
-  -- Schedule the procedure to run after every 5 minutes.
-  IF NOT EXISTS (
-    SELECT * FROM msdb.dbo.sysjobs
-    WHERE name = @job_name
-  )
-  BEGIN
-    EXEC msdb.dbo.sp_add_job
-    @job_name = @job_name,
-    @enabled = 1,
-    @description = N'Execute the procedure every 5 minutes.' ;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM msdb.dbo.sysjobsteps
+        WHERE job_id = (SELECT job_id FROM msdb.dbo.sysjobs WHERE name = @job_name)
+          AND step_name = N'Run_DatastreamLogTruncationSafeguard'
+    )
+    BEGIN
+        EXEC msdb.dbo.sp_add_jobstep
+            @job_name = @job_name,
+            @step_name = N'Run_DatastreamLogTruncationSafeguard',
+            @subsystem = N'TSQL',
+            @command = @command;
+    END;
 
-    EXEC msdb.dbo.sp_add_jobstep
-    @job_name =  @job_name,
-    @step_name = N'Execute_DatastreamLogTruncationSafeguard',
-    @subsystem = N'TSQL',
-    @command = @command_str;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM msdb.dbo.sysjobschedules AS job_schedule
+        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = job_schedule.job_id
+        INNER JOIN msdb.dbo.sysschedules AS schedule ON schedule.schedule_id = job_schedule.schedule_id
+        WHERE job.name = @job_name
+          AND schedule.name = @schedule_name
+    )
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysschedules WHERE name = @schedule_name)
+        BEGIN
+            EXEC msdb.dbo.sp_add_schedule
+                @schedule_name = @schedule_name,
+                @freq_type = 4,
+                @freq_subday_type = 4,
+                @freq_interval = 1,
+                @freq_subday_interval = @transaction_logs_retention_time,
+                @active_start_time = @active_start_time;
+        END;
+        EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @schedule_name;
+    END;
 
-      DECLARE @schedule_name_1 VARCHAR(MAX);
-    SET @schedule_name_1 = CONCAT(@database_name, '_', 'DatastreamEveryFiveMinutesSchedule')
+    IF NOT EXISTS (
+        SELECT 1
+        FROM msdb.dbo.sysjobschedules AS job_schedule
+        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = job_schedule.job_id
+        INNER JOIN msdb.dbo.sysschedules AS schedule ON schedule.schedule_id = job_schedule.schedule_id
+        WHERE job.name = @job_name
+          AND schedule.name = @delayed_schedule_name
+    )
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysschedules WHERE name = @delayed_schedule_name)
+        BEGIN
+            EXEC msdb.dbo.sp_add_schedule
+                @schedule_name = @delayed_schedule_name,
+                @freq_type = 4,
+                @freq_subday_type = 4,
+                @freq_interval = 1,
+                @freq_subday_interval = @transaction_logs_retention_time,
+                @active_start_time = @delayed_start_time;
+        END;
+        EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @delayed_schedule_name;
+    END;
 
-    EXEC msdb.dbo.sp_add_schedule
-    @schedule_name = @schedule_name_1,
-    @freq_type = 4,  -- daily start
-    @freq_subday_type = 4,  -- every X minutes daily
-    @freq_interval = 1,
-    @freq_subday_interval = 5,
-    @active_start_time = @current_time;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM msdb.dbo.sysjobschedules AS job_schedule
+        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = job_schedule.job_id
+        INNER JOIN msdb.dbo.sysschedules AS schedule ON schedule.schedule_id = job_schedule.schedule_id
+        WHERE job.name = @job_name
+          AND schedule.name = @startup_schedule_name
+    )
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysschedules WHERE name = @startup_schedule_name)
+        BEGIN
+            EXEC msdb.dbo.sp_add_schedule
+                @schedule_name = @startup_schedule_name,
+                @freq_type = 64,
+                @active_start_time = @active_start_time;
+        END;
+        EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @startup_schedule_name;
+    END;
 
-    EXEC msdb.dbo.sp_attach_schedule
-    @job_name = @job_name,
-    @schedule_name = @schedule_name_1 ;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM msdb.dbo.sysjobservers
+        WHERE job_id = (SELECT job_id FROM msdb.dbo.sysjobs WHERE name = @job_name)
+    )
+    BEGIN
+        EXEC msdb.dbo.sp_add_jobserver @job_name = @job_name, @server_name = @@SERVERNAME;
+    END;
 
-    -- Add a schedule that runs the stored procedure on the SQL Server Agent startup.
-    DECLARE @schedule_name_agent_startup VARCHAR(MAX);
-    SET @schedule_name_agent_startup = CONCAT(@database_name, '_', 'DatastreamSqlServerAgentStartupSchedule')
-
-    EXEC msdb.dbo.sp_add_schedule
-    @schedule_name = @schedule_name_agent_startup,
-    @freq_type = 64,  -- start on SQL Server Agent startup
-    @active_start_time = @current_time;
-
-    EXEC msdb.dbo.sp_attach_schedule
-    @job_name = @job_name,
-    @schedule_name = @schedule_name_agent_startup ;
-
-    EXEC msdb.dbo.sp_add_jobserver
-    @job_name = @job_name,
-    @server_name = @@servername ;
-  END
+    IF NOT EXISTS (
+        SELECT 1
+        FROM msdb.dbo.sysjobactivity AS activity
+        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = activity.job_id
+        WHERE job.name = @job_name
+          AND activity.start_execution_date IS NOT NULL
+          AND activity.stop_execution_date IS NULL
+    )
+    BEGIN
+        EXEC msdb.dbo.sp_start_job @job_name = @job_name;
+    END;
 END;
+GO
