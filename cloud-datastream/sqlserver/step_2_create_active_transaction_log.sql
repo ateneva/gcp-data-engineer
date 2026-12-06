@@ -23,111 +23,112 @@ BEGIN
     IF @transaction_logs_retention_time <= 0
         THROW 50000, 'Retention time must be greater than zero minutes.', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysjobs WHERE name = @job_name)
-    BEGIN
+    BEGIN TRY
         EXEC msdb.dbo.sp_add_job
             @job_name = @job_name,
             @enabled = 1,
             @description = N'Keeps SQL Server transaction logs available for Datastream.';
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 14261
+            THROW;
+    END CATCH;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM msdb.dbo.sysjobsteps
-        WHERE job_id = (SELECT job_id FROM msdb.dbo.sysjobs WHERE name = @job_name)
-          AND step_name = N'Run_DatastreamLogTruncationSafeguard'
-    )
-    BEGIN
+    BEGIN TRY
         EXEC msdb.dbo.sp_add_jobstep
             @job_name = @job_name,
             @step_name = N'Run_DatastreamLogTruncationSafeguard',
             @subsystem = N'TSQL',
             @command = @command;
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 14261
+            THROW;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM msdb.dbo.sysjobschedules AS job_schedule
-        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = job_schedule.job_id
-        INNER JOIN msdb.dbo.sysschedules AS schedule ON schedule.schedule_id = job_schedule.schedule_id
-        WHERE job.name = @job_name
-          AND schedule.name = @schedule_name
-    )
-    BEGIN
-        IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysschedules WHERE name = @schedule_name)
-        BEGIN
-            EXEC msdb.dbo.sp_add_schedule
-                @schedule_name = @schedule_name,
-                @freq_type = 4,
-                @freq_subday_type = 4,
-                @freq_interval = 1,
-                @freq_subday_interval = @transaction_logs_retention_time,
-                @active_start_time = @active_start_time;
-        END;
+        EXEC msdb.dbo.sp_update_jobstep
+            @job_name = @job_name,
+            @step_id = 1,
+            @command = @command;
+    END CATCH;
+
+    BEGIN TRY
+        EXEC msdb.dbo.sp_add_schedule
+            @schedule_name = @schedule_name,
+            @freq_type = 4,
+            @freq_subday_type = 4,
+            @freq_interval = 1,
+            @freq_subday_interval = @transaction_logs_retention_time,
+            @active_start_time = @active_start_time;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 14261
+            THROW;
+    END CATCH;
+
+    BEGIN TRY
         EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @schedule_name;
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_MESSAGE() NOT LIKE N'%already attached%'
+            THROW;
+    END CATCH;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM msdb.dbo.sysjobschedules AS job_schedule
-        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = job_schedule.job_id
-        INNER JOIN msdb.dbo.sysschedules AS schedule ON schedule.schedule_id = job_schedule.schedule_id
-        WHERE job.name = @job_name
-          AND schedule.name = @delayed_schedule_name
-    )
-    BEGIN
-        IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysschedules WHERE name = @delayed_schedule_name)
-        BEGIN
-            EXEC msdb.dbo.sp_add_schedule
-                @schedule_name = @delayed_schedule_name,
-                @freq_type = 4,
-                @freq_subday_type = 4,
-                @freq_interval = 1,
-                @freq_subday_interval = @transaction_logs_retention_time,
-                @active_start_time = @delayed_start_time;
-        END;
+    BEGIN TRY
+        EXEC msdb.dbo.sp_add_schedule
+            @schedule_name = @delayed_schedule_name,
+            @freq_type = 4,
+            @freq_subday_type = 4,
+            @freq_interval = 1,
+            @freq_subday_interval = @transaction_logs_retention_time,
+            @active_start_time = @delayed_start_time;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 14261
+            THROW;
+    END CATCH;
+
+    BEGIN TRY
         EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @delayed_schedule_name;
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_MESSAGE() NOT LIKE N'%already attached%'
+            THROW;
+    END CATCH;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM msdb.dbo.sysjobschedules AS job_schedule
-        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = job_schedule.job_id
-        INNER JOIN msdb.dbo.sysschedules AS schedule ON schedule.schedule_id = job_schedule.schedule_id
-        WHERE job.name = @job_name
-          AND schedule.name = @startup_schedule_name
-    )
-    BEGIN
-        IF NOT EXISTS (SELECT 1 FROM msdb.dbo.sysschedules WHERE name = @startup_schedule_name)
-        BEGIN
-            EXEC msdb.dbo.sp_add_schedule
-                @schedule_name = @startup_schedule_name,
-                @freq_type = 64,
-                @active_start_time = @active_start_time;
-        END;
+    BEGIN TRY
+        EXEC msdb.dbo.sp_add_schedule
+            @schedule_name = @startup_schedule_name,
+            @freq_type = 64,
+            @active_start_time = @active_start_time;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 14261
+            THROW;
+    END CATCH;
+
+    BEGIN TRY
         EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @startup_schedule_name;
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_MESSAGE() NOT LIKE N'%already attached%'
+            THROW;
+    END CATCH;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM msdb.dbo.sysjobservers
-        WHERE job_id = (SELECT job_id FROM msdb.dbo.sysjobs WHERE name = @job_name)
-    )
-    BEGIN
+    BEGIN TRY
         EXEC msdb.dbo.sp_add_jobserver @job_name = @job_name, @server_name = @@SERVERNAME;
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 14270
+            THROW;
+    END CATCH;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM msdb.dbo.sysjobactivity AS activity
-        INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = activity.job_id
-        WHERE activity.session_id = (SELECT MAX(session_id) FROM msdb.dbo.syssessions)
-          AND job.name = @job_name
-          AND activity.start_execution_date IS NOT NULL
-          AND activity.stop_execution_date IS NULL
-    )
-    BEGIN
+    BEGIN TRY
         EXEC msdb.dbo.sp_start_job @job_name = @job_name;
-    END;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 22022
+           OR ERROR_MESSAGE() NOT LIKE N'%already running%'
+            THROW;
+    END CATCH;
 END;
 GO

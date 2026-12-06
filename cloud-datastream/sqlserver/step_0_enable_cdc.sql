@@ -40,64 +40,37 @@ GO
 
 EXEC sys.sp_cdc_change_job @job_type = N'capture', @pollinginterval = 86399;
 
-DECLARE @capture_job_id UNIQUEIDENTIFIER;
-DECLARE @agent_session_id INT = (SELECT MAX(session_id) FROM msdb.dbo.syssessions);
-DECLARE @stop_attempt INT = 0;
+DECLARE @restart_attempt INT = 0;
+DECLARE @capture_job_started BIT = 0;
 
-SELECT @capture_job_id = job_id
-FROM msdb.dbo.sysjobs
-WHERE name = CONCAT(N'cdc.', DB_NAME(), N'_capture');
-
-IF @capture_job_id IS NULL
-    THROW 50000, 'The SQL Server CDC capture job was not found.', 1;
-
-IF EXISTS (
-    SELECT 1
-    FROM msdb.dbo.sysjobactivity
-    WHERE session_id = @agent_session_id
-      AND job_id = @capture_job_id
-      AND start_execution_date IS NOT NULL
-      AND stop_execution_date IS NULL
-)
+WHILE @restart_attempt < 30 AND @capture_job_started = 0
 BEGIN
-    EXEC sys.sp_cdc_stop_job @job_type = N'capture';
+    BEGIN TRY
+        EXEC sys.sp_cdc_stop_job @job_type = N'capture';
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 22022
+           OR ERROR_MESSAGE() NOT LIKE N'%not currently running%'
+            THROW;
+    END CATCH;
+
+    WAITFOR DELAY '00:00:02';
+
+    BEGIN TRY
+        EXEC sys.sp_cdc_start_job @job_type = N'capture';
+        SET @capture_job_started = 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 22022
+           OR ERROR_MESSAGE() NOT LIKE N'%already running%'
+            THROW;
+
+        SET @restart_attempt += 1;
+    END CATCH;
 END;
 
-WHILE @stop_attempt < 30
-  AND EXISTS (
-      SELECT 1
-      FROM msdb.dbo.sysjobactivity
-      WHERE session_id = @agent_session_id
-        AND job_id = @capture_job_id
-        AND start_execution_date IS NOT NULL
-        AND stop_execution_date IS NULL
-  )
-BEGIN
-    WAITFOR DELAY '00:00:01';
-    SET @stop_attempt += 1;
-END;
-
-IF EXISTS (
-    SELECT 1
-    FROM msdb.dbo.sysjobactivity
-    WHERE session_id = @agent_session_id
-      AND job_id = @capture_job_id
-      AND start_execution_date IS NOT NULL
-      AND stop_execution_date IS NULL
-)
-    THROW 50000, 'The SQL Server CDC capture job did not stop in time.', 1;
-
-IF NOT EXISTS (
-    SELECT 1
-    FROM msdb.dbo.sysjobactivity
-    WHERE session_id = @agent_session_id
-      AND job_id = @capture_job_id
-      AND start_execution_date IS NOT NULL
-      AND stop_execution_date IS NULL
-)
-BEGIN
-    EXEC sys.sp_cdc_start_job @job_type = N'capture';
-END;
+IF @capture_job_started = 0
+    THROW 50000, 'Unable to restart the SQL Server CDC capture job.', 1;
 GO
 
 ALTER DATABASE AdventureWorksDW2017 SET ALLOW_SNAPSHOT_ISOLATION ON;
