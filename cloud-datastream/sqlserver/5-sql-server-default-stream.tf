@@ -2,7 +2,7 @@
 # 5. Datastream Stream
 resource "google_datastream_stream" "adventureworks_stream" {
   stream_id                 = "adventureworks-cdc-stream"
-  display_name              = "AdventureWorks CDC Stream"
+  display_name              = "adventureworks-cdc-stream"
   location                  = "europe-west1"
   create_without_validation = true
 
