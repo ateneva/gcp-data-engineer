@@ -2,9 +2,10 @@ resource "null_resource" "sqlserver_datastream_cdc_setup" {
   for_each = local.sqlserver_cdc_setup_keys
 
   triggers = {
-    instance_id        = local.sqlserver_credentials[each.key].instance_name
-    credential_version = data.google_secret_manager_secret_version.sqlserver_credentials[each.key].version
-    cdc_script         = filesha256("${path.module}/step_0_enable_cdc.sql")
+    instance_id           = local.sqlserver_credentials[each.key].instance_name
+    credential_version    = data.google_secret_manager_secret_version.sqlserver_credentials[each.key].version
+    sql_agent_role_script = filesha256("${path.module}/step_0_grant_sql_agent_reader_role.sql")
+    cdc_script            = filesha256("${path.module}/step_0_enable_cdc.sql")
     safeguard_script = sha256(join("", [
       filesha256("${path.module}/step_1_create_transaction_log_safeguard.sql"),
       filesha256("${path.module}/step_2_create_active_transaction_log.sql"),
@@ -57,6 +58,9 @@ resource "null_resource" "sqlserver_datastream_cdc_setup" {
         exit 1
       fi
 
+      "$sqlcmd_bin" -S tcp:127.0.0.1,${local.sqlserver_proxy_ports[each.key]} -U "${local.sqlserver_credentials[each.key].username}" \
+        -d "msdb" -C -b \
+        -i "${path.module}/step_0_grant_sql_agent_reader_role.sql"
       "$sqlcmd_bin" -S tcp:127.0.0.1,${local.sqlserver_proxy_ports[each.key]} -U "${local.sqlserver_credentials[each.key].username}" \
         -d "${local.sqlserver_credentials[each.key].database}" -C -b \
         -i "${path.module}/step_0_enable_cdc.sql"

@@ -59,6 +59,9 @@ ADD CONSTRAINT PK_DimCustomer PRIMARY KEY (CustomerKey);
 The Terraform CDC setup in `cloud-datastream/sqlserver/3-sql-server-streaming-setup.tf`
 uses the Cloud SQL Auth Proxy and `sqlcmd` to run the scripts in this directory:
 
+- `step_0_grant_sql_agent_reader_role.sql`
+  > grants the current SQL user SQL Agent reader access so schedule metadata can be queried
+
 - `step_0_enable_cdc.sql`
   > enables CDC for the database and every user table in the `dbo` schema, starts the capture job, and enables snapshot isolation
 
@@ -72,7 +75,14 @@ uses the Cloud SQL Auth Proxy and `sqlcmd` to run the scripts in this directory:
   > starts the safeguard job with a 3,600-minute (60-hour) retention window
 
 The machine running Terraform needs `cloud-sql-proxy`, Microsoft `sqlcmd`, and
-Google credentials with `roles/cloudsql.client`
+Google credentials with `roles/cloudsql.client`. The SQL user must be able to
+add itself to `msdb`'s `SQLAgentReaderRole`; if Cloud SQL denies that grant,
+have an administrator run the role grant before applying this configuration:
+
+```sql
+USE msdb;
+ALTER ROLE [SQLAgentReaderRole] ADD MEMBER [sqlserver];
+```
 
 #### How to install `sqlcmd` on Ubuntu/Debian Machine
 
