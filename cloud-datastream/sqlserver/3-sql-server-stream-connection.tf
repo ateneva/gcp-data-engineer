@@ -9,6 +9,16 @@ locals {
     connection.connection_profile_id => key
   }
 
+  sqlserver_cdc_connection_keys_by_secret = {
+    for connection, config in local.sqlserver_connections_by_file :
+    config.credentials_secret_id => connection...
+  }
+
+  sqlserver_cdc_setup_keys = toset([
+    for connection_keys in values(local.sqlserver_cdc_connection_keys_by_secret) :
+    sort(connection_keys)[0]
+  ])
+
   sqlserver_proxy_ports = {
     for index, key in sort(keys(local.sqlserver_connections_by_file)) :
     key => 14330 + index

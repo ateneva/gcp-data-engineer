@@ -51,68 +51,128 @@ BEGIN
             @command = @command;
     END CATCH;
 
-    BEGIN TRY
-        EXEC msdb.dbo.sp_add_schedule
-            @schedule_name = @schedule_name,
-            @freq_type = 4,
-            @freq_subday_type = 4,
-            @freq_interval = 1,
-            @freq_subday_interval = @transaction_logs_retention_time,
-            @active_start_time = @active_start_time;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_NUMBER() <> 14261
-            THROW;
-    END CATCH;
+    DECLARE @schedule_id INT;
 
-    BEGIN TRY
-        EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @schedule_name;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_MESSAGE() NOT LIKE N'%already attached%'
-            THROW;
-    END CATCH;
+    SELECT TOP (1) @schedule_id = sch.schedule_id
+    FROM msdb.dbo.sysschedules AS sch
+    INNER JOIN msdb.dbo.sysjobschedules AS job_schedule
+        ON job_schedule.schedule_id = sch.schedule_id
+    INNER JOIN msdb.dbo.sysjobs AS job
+        ON job.job_id = job_schedule.job_id
+    WHERE sch.name = @schedule_name
+      AND job.name = @job_name
+    ORDER BY sch.schedule_id;
 
-    BEGIN TRY
-        EXEC msdb.dbo.sp_add_schedule
-            @schedule_name = @delayed_schedule_name,
-            @freq_type = 4,
-            @freq_subday_type = 4,
-            @freq_interval = 1,
-            @freq_subday_interval = @transaction_logs_retention_time,
-            @active_start_time = @delayed_start_time;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_NUMBER() <> 14261
-            THROW;
-    END CATCH;
+    IF @schedule_id IS NULL
+    BEGIN
+        BEGIN TRY
+            EXEC msdb.dbo.sp_add_schedule
+                @schedule_name = @schedule_name,
+                @freq_type = 4,
+                @freq_subday_type = 4,
+                @freq_interval = 1,
+                @freq_subday_interval = @transaction_logs_retention_time,
+                @active_start_time = @active_start_time,
+                @schedule_id = @schedule_id OUTPUT;
+        END TRY
+        BEGIN CATCH
+            IF ERROR_NUMBER() <> 14261
+                THROW;
 
-    BEGIN TRY
-        EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @delayed_schedule_name;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_MESSAGE() NOT LIKE N'%already attached%'
-            THROW;
-    END CATCH;
+            SELECT TOP (1) @schedule_id = schedule_id
+            FROM msdb.dbo.sysschedules
+            WHERE name = @schedule_name
+            ORDER BY schedule_id;
+        END CATCH;
 
-    BEGIN TRY
-        EXEC msdb.dbo.sp_add_schedule
-            @schedule_name = @startup_schedule_name,
-            @freq_type = 64,
-            @active_start_time = @active_start_time;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_NUMBER() <> 14261
-            THROW;
-    END CATCH;
+        IF @schedule_id IS NULL
+            THROW 50000, 'Unable to find or create the Datastream retention schedule.', 1;
 
-    BEGIN TRY
-        EXEC msdb.dbo.sp_attach_schedule @job_name = @job_name, @schedule_name = @startup_schedule_name;
-    END TRY
-    BEGIN CATCH
-        IF ERROR_MESSAGE() NOT LIKE N'%already attached%'
-            THROW;
-    END CATCH;
+        EXEC msdb.dbo.sp_attach_schedule
+            @job_name = @job_name,
+            @schedule_id = @schedule_id;
+    END;
+
+    SET @schedule_id = NULL;
+
+    SELECT TOP (1) @schedule_id = sch.schedule_id
+    FROM msdb.dbo.sysschedules AS sch
+    INNER JOIN msdb.dbo.sysjobschedules AS job_schedule
+        ON job_schedule.schedule_id = sch.schedule_id
+    INNER JOIN msdb.dbo.sysjobs AS job
+        ON job.job_id = job_schedule.job_id
+    WHERE sch.name = @delayed_schedule_name
+      AND job.name = @job_name
+    ORDER BY sch.schedule_id;
+
+    IF @schedule_id IS NULL
+    BEGIN
+        BEGIN TRY
+            EXEC msdb.dbo.sp_add_schedule
+                @schedule_name = @delayed_schedule_name,
+                @freq_type = 4,
+                @freq_subday_type = 4,
+                @freq_interval = 1,
+                @freq_subday_interval = @transaction_logs_retention_time,
+                @active_start_time = @delayed_start_time,
+                @schedule_id = @schedule_id OUTPUT;
+        END TRY
+        BEGIN CATCH
+            IF ERROR_NUMBER() <> 14261
+                THROW;
+
+            SELECT TOP (1) @schedule_id = schedule_id
+            FROM msdb.dbo.sysschedules
+            WHERE name = @delayed_schedule_name
+            ORDER BY schedule_id;
+        END CATCH;
+
+        IF @schedule_id IS NULL
+            THROW 50000, 'Unable to find or create the delayed Datastream retention schedule.', 1;
+
+        EXEC msdb.dbo.sp_attach_schedule
+            @job_name = @job_name,
+            @schedule_id = @schedule_id;
+    END;
+
+    SET @schedule_id = NULL;
+
+    SELECT TOP (1) @schedule_id = sch.schedule_id
+    FROM msdb.dbo.sysschedules AS sch
+    INNER JOIN msdb.dbo.sysjobschedules AS job_schedule
+        ON job_schedule.schedule_id = sch.schedule_id
+    INNER JOIN msdb.dbo.sysjobs AS job
+        ON job.job_id = job_schedule.job_id
+    WHERE sch.name = @startup_schedule_name
+      AND job.name = @job_name
+    ORDER BY sch.schedule_id;
+
+    IF @schedule_id IS NULL
+    BEGIN
+        BEGIN TRY
+            EXEC msdb.dbo.sp_add_schedule
+                @schedule_name = @startup_schedule_name,
+                @freq_type = 64,
+                @active_start_time = @active_start_time,
+                @schedule_id = @schedule_id OUTPUT;
+        END TRY
+        BEGIN CATCH
+            IF ERROR_NUMBER() <> 14261
+                THROW;
+
+            SELECT TOP (1) @schedule_id = schedule_id
+            FROM msdb.dbo.sysschedules
+            WHERE name = @startup_schedule_name
+            ORDER BY schedule_id;
+        END CATCH;
+
+        IF @schedule_id IS NULL
+            THROW 50000, 'Unable to find or create the Datastream startup schedule.', 1;
+
+        EXEC msdb.dbo.sp_attach_schedule
+            @job_name = @job_name,
+            @schedule_id = @schedule_id;
+    END;
 
     BEGIN TRY
         EXEC msdb.dbo.sp_add_jobserver @job_name = @job_name, @server_name = @@SERVERNAME;
