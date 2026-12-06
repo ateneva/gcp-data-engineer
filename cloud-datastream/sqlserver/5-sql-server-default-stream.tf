@@ -33,5 +33,5 @@ resource "google_datastream_stream" "adventureworks_stream" {
 
   # CDC setup completes before Terraform starts the stream.
   desired_state = "RUNNING"
-  depends_on = [null_resource.sqlserver_datastream_cdc_setup]
+  depends_on    = [null_resource.sqlserver_datastream_cdc_setup]
 }
