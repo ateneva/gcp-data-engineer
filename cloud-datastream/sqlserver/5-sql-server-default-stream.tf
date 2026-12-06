@@ -1,6 +1,6 @@
 
 # 5. Datastream Stream
-resource "google_datastream_stream" "adventureworks_stream" {
+resource "google_datastream_stream" "adventureworks_cdc_stream" {
   stream_id                 = "adventureworks-cdc-stream"
   display_name              = "adventureworks-cdc-stream"
   location                  = "europe-west1"
