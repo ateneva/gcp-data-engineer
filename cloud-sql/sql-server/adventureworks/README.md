@@ -27,6 +27,12 @@ This Terraform configuration creates a Google Cloud SQL instance for SQL Server 
 
 After the import completes, Terraform writes the connection details and generated password to `adventureworks_credentials.txt` in this directory. The file is created with owner-only permissions and is excluded from Git.
 
+## Configure SQL Server for Datastream
+
+The Cloud SQL instance enables point-in-time recovery. After the AdventureWorks import, Terraform uses the Cloud SQL Auth Proxy and `sqlcmd` to enable CDC on the database and `dbo` tables, set the CDC capture polling interval to 86,399 seconds, enable snapshot isolation, and install and start the transaction-log truncation safeguard job.
+
+The machine running Terraform must have `cloud-sql-proxy` and Microsoft `sqlcmd` installed, and its Google identity must have the `roles/cloudsql.client` role. The safeguard duration in `step_3_run_active_transaction_log.sql` is 3,600 minutes (60 hours); adjust it there if a different log-retention window is required.
+
 ## Note on SQL Server Tiers
 
 SQL Server requires more resources than MySQL or PostgreSQL. This configuration uses `db-custom-2-3840` (2 vCPUs, 3.75 GB RAM) as a minimum viable tier for development.

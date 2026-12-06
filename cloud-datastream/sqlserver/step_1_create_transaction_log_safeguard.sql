@@ -1,68 +1,53 @@
-CREATE PROCEDURE dbo.DatastreamLogTruncationSafeguard @transaction_logs_retention_time INT
+IF OBJECT_ID(N'dbo.gcp_datastream_truncation_safeguard', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.gcp_datastream_truncation_safeguard (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        CreatedDate DATETIME NOT NULL DEFAULT GETDATE(),
+        char_column CHAR(8) NOT NULL
+    );
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.DatastreamLogTruncationSafeguard
+    @transaction_logs_retention_time INT
 AS
 BEGIN
+    SET NOCOUNT ON;
 
-DECLARE @transactionLog TABLE (beginLSN BINARY(10), endLSN BINARY(10))
-INSERT @transactionLog EXEC sp_repltrans
+    IF @transaction_logs_retention_time <= 0
+        THROW 50000, 'Retention time must be greater than zero minutes.', 1;
 
-DECLARE @currentDateTime DATETIME = GETDATE()
-DECLARE @cutoffDateTime DATETIME = DATEADD(MINUTE, -@transaction_logs_retention_time, @currentDateTime)
+    DECLARE @remaining_seconds BIGINT = CONVERT(BIGINT, @transaction_logs_retention_time) * 60;
+    DECLARE @wait_seconds INT;
+    DECLARE @wait_delay TIME(0);
 
-DECLARE @firstValidLSN BINARY(10) = NULL
-DECLARE @lastValidLSN BINARY(10) = NULL
-DECLARE @firstTxnTime DATETIME = NULL
-DECLARE @lastTxnTime DATETIME = NULL
+    BEGIN TRY
+        BEGIN TRANSACTION;
 
-SELECT TOP 1
-    @lastTxnTime = t.logStartTime,
-    @lastValidLSN = t.beginLSN
-FROM (
-  SELECT
-    beginLSN AS beginLSN,
-    (SELECT TOP 1 [begin time]
-    FROM fn_dblog(stuff(stuff(CONVERT(CHAR(24), beginLSN, 1), 19, 0, ':'), 11, 0, ':'), DEFAULT)) AS logStartTime
-  FROM @transactionLog
-) t
-ORDER BY t.beginLSN DESC
+        INSERT INTO dbo.gcp_datastream_truncation_safeguard (char_column)
+        VALUES ('active');
 
--- If all transactions are before cutoff, clear everything
-IF (@lastTxnTime < @cutoffDateTime)
-BEGIN
-    EXEC sp_repldone NULL, NULL, 0, 0, 1
-END
-ELSE
-BEGIN
-    -- Find the earliest transaction
-    SELECT TOP 1
-      @firstTxnTime = t.logStartTime,
-      @firstValidLSN = ISNULL(@firstValidLSN, t.beginLSN)
-    FROM (
-      SELECT
-        beginLSN AS beginLSN,
-        (SELECT TOP 1 [begin time]
-        FROM fn_dblog(stuff(stuff(CONVERT(CHAR(24), beginLSN, 1), 19, 0, ':'), 11, 0, ':'), DEFAULT)) AS logStartTime
-      FROM @transactionLog
-    ) t
-    ORDER BY t.beginLSN ASC
+        WHILE @remaining_seconds > 0
+        BEGIN
+            SET @wait_seconds = CASE
+                WHEN @remaining_seconds > 86399 THEN 86399
+                ELSE CONVERT(INT, @remaining_seconds)
+            END;
+            SET @wait_delay = CONVERT(
+                TIME(0),
+                DATEADD(SECOND, @wait_seconds, CONVERT(DATETIME, '00:00:00', 108))
+            );
 
-    IF (@firstTxnTime < @cutoffDateTime)
-    BEGIN
-        -- Identify the earliest and latest LSNs within VLogs before cutoff
-        SELECT
-          @firstValidLSN = SUBSTRING(MAX(t.lsnMarkers), 1, 10),
-          @lastValidLSN = SUBSTRING(MAX(t.lsnMarkers), 11, 10)
-        FROM (
-          SELECT MIN(beginLSN + endLSN) AS lsnMarkers
-          FROM @transactionLog
-          GROUP BY SUBSTRING(beginLSN, 1, 4)
-        ) t
-        WHERE (
-          SELECT TOP 1 [begin time]
-          FROM fn_dblog(stuff(stuff(CONVERT(CHAR(24), SUBSTRING(t.lsnMarkers, 1, 10), 1), 19, 0, ':'), 11, 0, ':'), DEFAULT)
-          WHERE Operation = 'LOP_BEGIN_XACT'
-        ) < @cutoffDateTime
+            WAITFOR DELAY @wait_delay;
+            SET @remaining_seconds -= @wait_seconds;
+        END;
 
-        EXEC sp_repldone @firstValidLSN, @lastValidLSN, 0, 0, 0
-    END
-  END
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH;
 END;
+GO
