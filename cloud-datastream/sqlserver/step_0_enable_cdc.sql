@@ -73,5 +73,8 @@ IF @capture_job_started = 0
     THROW 50000, 'Unable to restart the SQL Server CDC capture job.', 1;
 GO
 
-ALTER DATABASE AdventureWorksDW2017 SET ALLOW_SNAPSHOT_ISOLATION ON;
+DECLARE @snapshot_database SYSNAME = QUOTENAME(DB_NAME());
+DECLARE @snapshot_sql NVARCHAR(MAX) =
+    N'ALTER DATABASE ' + @snapshot_database + N' SET ALLOW_SNAPSHOT_ISOLATION ON;';
+EXEC sys.sp_executesql @snapshot_sql;
 GO

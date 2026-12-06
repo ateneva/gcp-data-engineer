@@ -1,0 +1,4 @@
+connection_profile_id: "adventureworks-sql-server"
+display_name: "adventureworks-sql-server"
+location: "europe-west1"
+credentials_secret_id: "sqlserver-adventureworks-db-credentials"

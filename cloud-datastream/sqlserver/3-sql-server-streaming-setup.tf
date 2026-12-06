@@ -1,7 +1,9 @@
 resource "null_resource" "sqlserver_datastream_cdc_setup" {
+  for_each = local.sqlserver_connections_by_file
+
   triggers = {
-    instance_id        = local.sqlserver_credentials.instance_name
-    credential_version = data.google_secret_manager_secret_version.sqlserver_credentials.version
+    instance_id        = local.sqlserver_credentials[each.key].instance_name
+    credential_version = data.google_secret_manager_secret_version.sqlserver_credentials[each.key].version
     cdc_script         = filesha256("${path.module}/step_0_enable_cdc.sql")
     safeguard_script = sha256(join("", [
       filesha256("${path.module}/step_1_create_transaction_log_safeguard.sql"),
@@ -14,7 +16,7 @@ resource "null_resource" "sqlserver_datastream_cdc_setup" {
     interpreter = ["/bin/bash", "-c"]
 
     environment = {
-      SQLCMDPASSWORD = local.sqlserver_credentials.password
+      SQLCMDPASSWORD = local.sqlserver_credentials[each.key].password
     }
 
     command = <<-EOT
@@ -30,8 +32,8 @@ resource "null_resource" "sqlserver_datastream_cdc_setup" {
       }
 
       proxy_log=$(mktemp)
-      cloud-sql-proxy --address 127.0.0.1 --port 14330 \
-        "${local.sqlserver_credentials.instance_connection}" \
+      cloud-sql-proxy --address 127.0.0.1 --port ${local.sqlserver_proxy_ports[each.key]} \
+        "${local.sqlserver_credentials[each.key].instance_connection}" \
         >"$proxy_log" 2>&1 &
       proxy_pid=$!
       trap 'kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; rm -f "$proxy_log"' EXIT
@@ -42,17 +44,17 @@ resource "null_resource" "sqlserver_datastream_cdc_setup" {
         exit 1
       fi
 
-      sqlcmd -S tcp:127.0.0.1,14330 -U "${local.sqlserver_credentials.username}" \
-        -d "${local.sqlserver_credentials.database}" -C -b \
+      sqlcmd -S tcp:127.0.0.1,${local.sqlserver_proxy_ports[each.key]} -U "${local.sqlserver_credentials[each.key].username}" \
+        -d "${local.sqlserver_credentials[each.key].database}" -C -b \
         -i "${path.module}/step_0_enable_cdc.sql"
-      sqlcmd -S tcp:127.0.0.1,14330 -U "${local.sqlserver_credentials.username}" \
-        -d "${local.sqlserver_credentials.database}" -C -b \
+      sqlcmd -S tcp:127.0.0.1,${local.sqlserver_proxy_ports[each.key]} -U "${local.sqlserver_credentials[each.key].username}" \
+        -d "${local.sqlserver_credentials[each.key].database}" -C -b \
         -i "${path.module}/step_1_create_transaction_log_safeguard.sql"
-      sqlcmd -S tcp:127.0.0.1,14330 -U "${local.sqlserver_credentials.username}" \
-        -d "${local.sqlserver_credentials.database}" -C -b \
+      sqlcmd -S tcp:127.0.0.1,${local.sqlserver_proxy_ports[each.key]} -U "${local.sqlserver_credentials[each.key].username}" \
+        -d "${local.sqlserver_credentials[each.key].database}" -C -b \
         -i "${path.module}/step_2_create_active_transaction_log.sql"
-      sqlcmd -S tcp:127.0.0.1,14330 -U "${local.sqlserver_credentials.username}" \
-        -d "${local.sqlserver_credentials.database}" -C -b \
+      sqlcmd -S tcp:127.0.0.1,${local.sqlserver_proxy_ports[each.key]} -U "${local.sqlserver_credentials[each.key].username}" \
+        -d "${local.sqlserver_credentials[each.key].database}" -C -b \
         -i "${path.module}/step_3_run_active_transaction_log.sql"
     EOT
   }
