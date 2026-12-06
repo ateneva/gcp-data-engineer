@@ -121,7 +121,8 @@ BEGIN
         SELECT 1
         FROM msdb.dbo.sysjobactivity AS activity
         INNER JOIN msdb.dbo.sysjobs AS job ON job.job_id = activity.job_id
-        WHERE job.name = @job_name
+        WHERE activity.session_id = (SELECT MAX(session_id) FROM msdb.dbo.syssessions)
+          AND job.name = @job_name
           AND activity.start_execution_date IS NOT NULL
           AND activity.stop_execution_date IS NULL
     )
