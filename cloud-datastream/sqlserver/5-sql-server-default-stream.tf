@@ -1,14 +1,18 @@
 
 # 5. Datastream Stream
-resource "google_datastream_stream" "adventureworks_stream" {
+resource "google_datastream_stream" "adventureworks_cdc_stream" {
   stream_id                 = "adventureworks-cdc-stream"
   display_name              = "adventureworks-cdc-stream"
   location                  = "europe-west1"
   create_without_validation = true
 
   source_config {
-    source_connection_profile = google_datastream_connection_profile.sqlserver_cp.id
+    source_connection_profile = google_datastream_connection_profile.sqlserver_cp[
+      local.sqlserver_connection_key_by_id["adventureworks-sql-server"]
+    ].id
     sql_server_source_config {
+      # Use change_tables {} to read from CDC change tables rather than transaction logs
+      change_tables {}
 
       # Include all tables in the AdventureWorksDW2017 database
       include_objects {

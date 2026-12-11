@@ -5,7 +5,7 @@
     - [How to enable CDC for SQL Server via Terraform](#how-to-enable-cdc-for-sql-server-via-terraform)
       - [How to install `sqlcmd` on Ubuntu/Debian Machine](#how-to-install-sqlcmd-on-ubuntudebian-machine)
   - [GCP Streaming Prerequisites](#gcp-streaming-prerequisites)
-  - [Stream Defaults](#stream-defaults)
+  - [Stream Configuration](#stream-configuration)
   - [More info](#more-info)
 
 ## SQL Server Streaming Prerequisites
@@ -57,22 +57,16 @@ ADD CONSTRAINT PK_DimCustomer PRIMARY KEY (CustomerKey);
 ### How to enable CDC for SQL Server via Terraform
 
 The Terraform CDC setup in `cloud-datastream/sqlserver/3-sql-server-streaming-setup.tf`
-uses the Cloud SQL Auth Proxy and `sqlcmd` to run the scripts in this directory:
+uses the Cloud SQL Auth Proxy and `sqlcmd` to run these scripts:
 
-- `step_0_enable_cdc.sql`
-  > enables CDC for the database and every user table in the `dbo` schema, starts the capture job, and enables snapshot isolation
+- `step_1_enable_cdc.sql`
+  > enables CDC for the database and every user table in the `dbo` schema
 
-- `step_1_create_transaction_log_safeguard.sql`
-  > creates the transaction-log safeguard procedure and table
-
-- `step_2_create_active_transaction_log.sql`
-  > creates the SQL Server Agent job setup procedure
-
-- `step_3_run_active_transaction_log.sql`
-  > starts the safeguard job with a 3,600-minute (60-hour) retention window
+- `step_2_enable_snapshot_isolation.sql`
+  > enables snapshot isolation for the database
 
 The machine running Terraform needs `cloud-sql-proxy`, Microsoft `sqlcmd`, and
-Google credentials with `roles/cloudsql.client`
+Google credentials with `roles/cloudsql.client`.
 
 #### How to install `sqlcmd` on Ubuntu/Debian Machine
 
@@ -106,9 +100,12 @@ roles/datastream.admin
   - apply `cloud-sql/sql-server/adventureworks` first to create
     `sqlserver-adventureworks-db-credentials`
 
-  - `cloud-datastream/sqlserver/3-sql-server-stream-connection.tf` reads the latest
-    secret version for host, port, username, password, database, and instance
-    connection information
+  - connection profiles are configured by YAML files in
+    `cloud-datastream/sqlserver/connections/`. Each file names a secret through
+    `credentials_secret_id`; Terraform reads the latest secret version for host,
+    port, username, password, database, and instance connection information.
+    Stream `source.connection` values reference a profile's
+    `connection_profile_id`.
 
   - do not put credentials in Terraform variables or source-controlled files
 
@@ -117,21 +114,27 @@ roles/datastream.admin
 - Datastream connection profiles and the BigQuery destination dataset are created
   by the Terraform files in this directory
 
+- stream configurations are loaded from
+  `cloud-datastream/sqlserver/streams/*.yaml`. Each file creates one stream;
+  its filename without `.yaml` is the Terraform instance key. Use
+  `source.schema` and optional `source.tables` to select SQL Server objects,
+  and `destination.write_mode` to choose `append` or `merge`.
+
 ```tf
 sql_server_profile {
-  hostname = local.sqlserver_credentials.host
-  port     = local.sqlserver_credentials.port
-  username = local.sqlserver_credentials.username
-  password = local.sqlserver_credentials.password
-  database = local.sqlserver_credentials.database
+  hostname = local.sqlserver_credentials[each.key].host
+  port     = local.sqlserver_credentials[each.key].port
+  username = local.sqlserver_credentials[each.key].username
+  password = local.sqlserver_credentials[each.key].password
+  database = local.sqlserver_credentials[each.key].database
 }
 ```
 
 ---
 
-## Stream Defaults
+## Stream Configuration
 
-> The default configuration in `cloud-datastream/sqlserver/5-sql-server-default-stream.tf`:
+The example in `streams/adventureworks.yaml`:
 
 - creates a stream for all tables in the `dbo` schema of
   `AdventureWorksDW2017`
@@ -145,22 +148,21 @@ sql_server_profile {
 - uses a 15-minute BigQuery data freshness setting
 - starts the stream after CDC setup completes
 
-> Note the SQL Server specifics in the source configuration
+SQL Server source selection is configured with a schema and, optionally,
+explicit tables:
 
-```tf
-sql_server_source_config {
-  include_objects {
-    schemas {
-      schema = "dbo"
-    }
-  }
-}
+```yaml
+source:
+  connection: "sql-server-cp"
+  schema: "dbo"
+  # tables:
+  #   - "DimCustomer"
 ```
 
 - The source and destination connection profiles must be valid before the stream
 starts.
 
-- The stream currently uses `create_without_validation = true`, so verify
+- The example uses `create_without_validation: true`, so verify
 the CDC setup, credentials, and authorized networks before applying it.
 
 ---
