@@ -11,6 +11,8 @@ resource "google_datastream_stream" "adventureworks_cdc_stream" {
       local.sqlserver_connection_key_by_id["adventureworks-sql-server"]
     ].id
     sql_server_source_config {
+      # Use change_tables {} to read from CDC change tables rather than transaction logs
+      change_tables {}
 
       # Include all tables in the AdventureWorksDW2017 database
       include_objects {

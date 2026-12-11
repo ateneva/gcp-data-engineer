@@ -56,25 +56,14 @@ ADD CONSTRAINT PK_DimCustomer PRIMARY KEY (CustomerKey);
 
 ### How to enable CDC for SQL Server via Terraform
 
-The Terraform CDC provisioner runs `step_0_grant_sql_agent_user_role.sql` in
-`msdb` before creating schedules. It grants the schedule metadata reads to
-`SQLAgentUserRole`; if Cloud SQL denies the grant to the Terraform SQL login,
-an administrator must run the script manually.
-
 The Terraform CDC setup in `cloud-datastream/sqlserver/3-sql-server-streaming-setup.tf`
 uses the Cloud SQL Auth Proxy and `sqlcmd` to run these scripts:
 
-- `step_0_enable_cdc.sql`
-  > enables CDC for the database and every user table in the `dbo` schema, starts the capture job, and enables snapshot isolation
+- `step_1_enable_cdc.sql`
+  > enables CDC for the database and every user table in the `dbo` schema
 
-- `step_1_create_transaction_log_safeguard.sql`
-  > creates the transaction-log safeguard procedure and table
-
-- `step_2_create_active_transaction_log.sql`
-  > creates the SQL Server Agent job setup procedure
-
-- `step_3_run_active_transaction_log.sql`
-  > starts the safeguard job with a 3,600-minute (60-hour) retention window
+- `step_2_enable_snapshot_isolation.sql`
+  > enables snapshot isolation for the database
 
 The machine running Terraform needs `cloud-sql-proxy`, Microsoft `sqlcmd`, and
 Google credentials with `roles/cloudsql.client`.

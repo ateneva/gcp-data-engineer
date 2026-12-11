@@ -22,6 +22,9 @@ resource "google_datastream_stream" "adventureworks_stream" {
     ].id
 
     sql_server_source_config {
+      # Use change_tables {} to read from CDC change tables rather than transaction logs
+      change_tables {}
+
       include_objects {
         schemas {
           schema = each.value.source.schema
