@@ -8,9 +8,9 @@ source:
   connection: "adventureworks-sql-server"
   schema: "dbo"
   tables:
-    - "dbo_DimProduct"
-    - "dbo_DimProductCategory"
-    - "dbo_DimProductSubcategory"
+    - "DimProduct"
+    - "DimProductCategory"
+    - "DimProductSubcategory"
 
 destination:
   dataset_id: "projects/data-geeking-gcp/datasets/adventureworks_streaming"
@@ -18,4 +18,4 @@ destination:
   write_mode: "append"
 
 backfill:
-  enabled: false
+  enabled: true

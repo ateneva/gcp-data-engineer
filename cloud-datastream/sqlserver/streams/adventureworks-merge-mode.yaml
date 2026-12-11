@@ -10,9 +10,9 @@ source:
   exclude_objects:
     - schema: "dbo"
       tables:
-        - "dbo_DimProduct"
-        - "dbo_DimProductCategory"
-        - "dbo_DimProductSubcategory"
+        - "DimProduct"
+        - "DimProductCategory"
+        - "DimProductSubcategory"
 
 destination:
   dataset_id: "projects/data-geeking-gcp/datasets/adventureworks_streaming"
